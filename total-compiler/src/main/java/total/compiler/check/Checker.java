@@ -1509,8 +1509,19 @@ public final class Checker {
             restrictedDepth--;
             return Type.BOOLEAN;
         }
-        Type l = expr(b.left(), null, false);
-        Type r = expr(b.right(), null, false);
+        Type l;
+        Type r;
+        boolean equality = op.equals("==") || op.equals("!=");
+        if (equality && needsExpectedType(b.left()) && !needsExpectedType(b.right())) {
+            r = expr(b.right(), null, false);
+            l = expr(b.left(), r.hasError() ? null : r, false);
+        } else if (equality && needsExpectedType(b.right())) {
+            l = expr(b.left(), null, false);
+            r = expr(b.right(), l.hasError() ? null : l, false);
+        } else {
+            l = expr(b.left(), null, false);
+            r = expr(b.right(), null, false);
+        }
         if (l.hasError() || r.hasError()) {
             return op.equals("==") || op.equals("!=") || isRelational(op) ? Type.BOOLEAN : Type.ERROR;
         }
@@ -1558,6 +1569,18 @@ public final class Checker {
                 return Type.BOOLEAN;
             }
         }
+    }
+
+    /** Expressions that take their type from the context: None, Ok, Err and empty collections. */
+    private static boolean needsExpectedType(Expr e) {
+        return switch (e) {
+            case NameRef n -> n.name().equals("None");
+            case Call c -> c.name().name().equals("Ok") || c.name().name().equals("Err");
+            case MethodCall m -> m.args().isEmpty() && m.name().name().equals("of")
+                    && m.receiver() instanceof NameRef q
+                    && (q.name().equals("List") || q.name().equals("Set") || q.name().equals("Map"));
+            default -> false;
+        };
     }
 
     private static boolean isRelational(String op) {

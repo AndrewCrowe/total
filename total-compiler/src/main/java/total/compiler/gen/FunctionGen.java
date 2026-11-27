@@ -273,7 +273,7 @@ final class FunctionGen {
      */
     private void armHeader(CaseLabel label, String subj, Type type, int i, int count, Runnable body) {
         boolean last = i == count - 1;
-        PCode pc = patternCode(label, subj, type, last);
+        PCode pc = patternCode(label, subj, type, last, true);
         if (count == 1) {
             line("{");
         } else if (last) {
@@ -320,7 +320,7 @@ final class FunctionGen {
         for (int i = 0; i < arms.size(); i++) {
             ExprArm arm = arms.get(i);
             boolean last = i == arms.size() - 1;
-            PCode pc = patternCode(arm.label(), subj, type, last);
+            PCode pc = patternCode(arm.label(), subj, type, last, false);
             for (Bound b : pc.binds()) {
                 exprFor.put(b.var(), b.declared() ? b.var().name() : b.expr());
             }
@@ -374,35 +374,51 @@ final class FunctionGen {
      */
     private record Bound(LocalVar var, String javaType, String expr, boolean declared) {}
 
-    private record PCode(List<String> conds, List<Bound> binds) {}
+    /**
+     * How a pattern reaches the values it binds. {@code TEST} checks with {@code instanceof}; the last arm of an
+     * exhaustive switch needs no test, so it casts, either by declaring a local ({@code DECLARE}, in statements)
+     * or inline ({@code INLINE}, in conditional expressions).
+     */
+    private enum Mode { TEST, DECLARE, INLINE }
 
-    private PCode patternCode(CaseLabel label, String subj, Type type, boolean cast) {
-        PCode pc = new PCode(new ArrayList<>(), new ArrayList<>());
+    /** Conditions, bindings, and the cast locals ({@code Rect rect = (Rect) s;}) that bindings may read. */
+    private record PCode(List<String> conds, List<Bound> binds, List<String[]> decls) {
+        PCode() {
+            this(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+        }
+    }
+
+    private PCode patternCode(CaseLabel label, String subj, Type type, boolean last, boolean statement) {
+        return patternCode(label, subj, type, !last ? Mode.TEST : statement ? Mode.DECLARE : Mode.INLINE);
+    }
+
+    private PCode patternCode(CaseLabel label, String subj, Type type, Mode mode) {
+        PCode pc = new PCode();
         if (label.isDefault()) {
             return pc;
         }
         if (label.patterns().size() > 1) {
             List<String> alternatives = new ArrayList<>();
             for (Ast.Pattern p : label.patterns()) {
-                PCode one = new PCode(new ArrayList<>(), new ArrayList<>());
-                pattern(p, subj, type, cast, one);
+                PCode one = new PCode();
+                pattern(p, subj, type, Mode.TEST, one);
                 alternatives.add(String.join(" && ", one.conds()));
             }
             pc.conds().add("(" + String.join(" || ", alternatives) + ")");
             return pc;
         }
-        pattern(label.patterns().get(0), subj, type, cast, pc);
+        pattern(label.patterns().get(0), subj, type, mode, pc);
         return pc;
     }
 
-    private void pattern(Ast.Pattern p, String subj, Type type, boolean cast, PCode pc) {
+    private void pattern(Ast.Pattern p, String subj, Type type, Mode mode, PCode pc) {
         switch (p) {
             case IntPattern ip -> pc.conds().add(subj + " == " + constant(p));
             case StringPattern sp -> pc.conds().add(subj + ".equals(" + constant(p) + ")");
             case BindingPattern bp -> pc.binds().add(new Bound(checked.bindings.get(p), types.java(type, false),
                     subj, false));
             case NamePattern np -> {
-                if (!cast) {
+                if (mode == Mode.TEST) {
                     pc.conds().add(subj + ".isEmpty()");
                 }
             }
@@ -412,70 +428,88 @@ final class FunctionGen {
                 String javaType = types.use(sym.qualifiedName());
                 if (type instanceof Type.Named n && n.sym() == sym) {
                     pc.binds().add(new Bound(var, javaType, subj, false));
-                } else if (cast) {
+                } else if (mode != Mode.TEST) {
                     pc.binds().add(new Bound(var, javaType, "(" + javaType + ") " + subj, false));
                 } else {
                     pc.conds().add(subj + " instanceof " + javaType + " " + tp.binding().name());
                     pc.binds().add(new Bound(var, javaType, tp.binding().name(), true));
                 }
             }
-            case RecordPattern rp -> recordPattern(rp, subj, type, cast, pc);
+            case RecordPattern rp -> recordPattern(rp, subj, type, mode, pc);
         }
     }
 
-    private void recordPattern(RecordPattern rp, String subj, Type type, boolean cast, PCode pc) {
+    private void recordPattern(RecordPattern rp, String subj, Type type, Mode mode, PCode pc) {
         String name = rp.type().name();
         switch (name) {
             case "Some" -> {
-                if (!cast) {
+                if (mode == Mode.TEST) {
                     pc.conds().add(subj + ".isPresent()");
                 }
-                pattern(rp.args().get(0), subj + ".orElseThrow()", ((Type.OptionT) type).elem(), cast, pc);
+                pattern(rp.args().get(0), subj + ".orElseThrow()", ((Type.OptionT) type).elem(), mode, pc);
             }
             case "Ok", "Err" -> {
                 Type.ResultT r = (Type.ResultT) type;
                 boolean ok = name.equals("Ok");
                 String javaType = types.runtime("Result") + "." + name + types.witness(r.ok(), r.err());
                 String accessor = ok ? ".value()" : ".error()";
-                String inner;
-                if (cast) {
-                    inner = "((" + javaType + ") " + subj + ")" + accessor;
-                } else {
-                    String v = fresh(ok ? "ok" : "err");
-                    pc.conds().add(subj + " instanceof " + javaType + " " + v);
-                    inner = v + accessor;
-                }
-                pattern(rp.args().get(0), inner, ok ? r.ok() : r.err(), cast, pc);
+                String inner = narrowed(subj, javaType, ok ? "ok" : "err", mode, pc) + accessor;
+                pattern(rp.args().get(0), inner, ok ? r.ok() : r.err(), mode, pc);
             }
             default -> {
                 TypeSymbol sym = checked.patternSyms.get(rp);
                 String javaType = types.use(sym.qualifiedName());
-                String base;
-                if (type instanceof Type.Named n && n.sym() == sym) {
-                    base = subj;
-                } else if (cast) {
-                    base = "((" + javaType + ") " + subj + ")";
-                } else {
-                    base = fresh(Character.toLowerCase(name.charAt(0)) + name.substring(1));
-                    pc.conds().add(subj + " instanceof " + javaType + " " + base);
-                }
+                String base = type instanceof Type.Named n && n.sym() == sym ? subj
+                        : narrowed(subj, javaType, Character.toLowerCase(name.charAt(0)) + name.substring(1), mode, pc);
                 for (int i = 0; i < rp.args().size(); i++) {
                     Field f = sym.components.get(i);
-                    pattern(rp.args().get(i), base + "." + f.name() + "()", f.type(), cast, pc);
+                    pattern(rp.args().get(i), base + "." + f.name() + "()", f.type(), mode, pc);
                 }
             }
         }
     }
 
-    private void declareBindings(PCode pc) {
-        for (Bound b : pc.binds()) {
-            if (b.declared()) {
-                continue;
+    /** {@code subj} as a value of {@code javaType}: tested with instanceof, cast into a local, or cast inline. */
+    private String narrowed(String subj, String javaType, String nameBase, Mode mode, PCode pc) {
+        return switch (mode) {
+            case TEST -> {
+                String v = fresh(nameBase);
+                pc.conds().add(subj + " instanceof " + javaType + " " + v);
+                yield v;
             }
-            if (b.var().used()) {
-                line(b.javaType() + " " + b.var().name() + " = " + b.expr() + ";");
+            case DECLARE -> {
+                String v = fresh(nameBase);
+                pc.decls().add(new String[] {v, javaType + " " + v + " = (" + javaType + ") " + subj + ";"});
+                yield v;
+            }
+            case INLINE -> "((" + javaType + ") " + subj + ")";
+        };
+    }
+
+    private void declareBindings(PCode pc) {
+        List<String> lines = new ArrayList<>();
+        for (Bound b : pc.binds()) {
+            if (!b.declared() && b.var().used()) {
+                lines.add(b.javaType() + " " + b.var().name() + " = " + b.expr() + ";");
             }
             exprFor.remove(b.var());
+        }
+        // Cast locals, only where a later line reads them.
+        List<String> needed = new ArrayList<>();
+        for (int i = pc.decls().size() - 1; i >= 0; i--) {
+            String[] d = pc.decls().get(i);
+            Pattern use = Pattern.compile("\\b" + Pattern.quote(d[0]) + "\\b");
+            boolean read = lines.stream().anyMatch(l -> use.matcher(l).find())
+                    || needed.stream().anyMatch(l -> use.matcher(l).find());
+            if (read) {
+                needed.add(0, d[1]);
+            }
+        }
+        for (String l : needed) {
+            line(l);
+        }
+        for (String l : lines) {
+            line(l);
         }
     }
 

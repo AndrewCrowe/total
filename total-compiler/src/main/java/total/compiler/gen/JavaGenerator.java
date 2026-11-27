@@ -166,7 +166,10 @@ public final class JavaGenerator {
     private void function(StringBuilder s, FileSymbol file, FunctionSymbol fn, JavaTypes types,
             Set<String> functionNames) {
         List<Ast.Param> params = fn.decl().params();
-        boolean needsBoundary = !fn.isPrivate() && fn.paramTypes.stream().anyMatch(t -> !t.isPrimitive());
+        // Parameters that need a copy (collections, Option, Result, Pair) go through a wrapper that normalizes
+        // them and calls the implementation. Strings, Bytes and records only need a null check, done in place.
+        boolean needsBoundary = !fn.isPrivate()
+                && fn.paramTypes.stream().anyMatch(t -> !t.isPrimitive() && !Boundary.isLeaf(t));
         String returnType = types.java(fn.returnType, false);
         StringBuilder signature = new StringBuilder();
         StringBuilder args = new StringBuilder();
@@ -190,6 +193,15 @@ public final class JavaGenerator {
         boolean isPublic = !fn.isPrivate() && !needsBoundary;
         s.append("    ").append(isPublic ? "public" : "private").append(" static ").append(returnType).append(' ')
                 .append(bodyName).append('(').append(signature).append(") {\n");
+        if (!fn.isPrivate() && !needsBoundary) {
+            for (int i = 0; i < params.size(); i++) {
+                String name = params.get(i).name().name();
+                if (Boundary.isLeaf(fn.paramTypes.get(i))) {
+                    s.append("        ").append(types.use("java.util.Objects")).append(".requireNonNull(")
+                            .append(name).append(", \"").append(name).append("\");\n");
+                }
+            }
+        }
         FunctionGen gen = new FunctionGen(checked, file, types, fn, taken);
         s.append(gen.body(fn.decl().body()));
         s.append("    }\n");
