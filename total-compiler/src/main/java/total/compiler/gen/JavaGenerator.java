@@ -66,7 +66,8 @@ public final class JavaGenerator {
         if (doc.isEmpty()) {
             return;
         }
-        String[] lines = doc.get().split("\n", -1);
+        // Java decodes unicode escapes even in comments, so \u002a/ would end the comment early.
+        String[] lines = doc.get().replace("\\u", "\\\\u").split("\n", -1);
         if (lines.length == 1) {
             s.append(indent).append("/** ").append(lines[0]).append(" */\n");
             return;
@@ -174,6 +175,8 @@ public final class JavaGenerator {
         StringBuilder signature = new StringBuilder();
         StringBuilder args = new StringBuilder();
         Set<String> taken = new HashSet<>(checked.localNames.getOrDefault(fn, List.of()));
+        // A temporary named like a constant would hide it.
+        taken.addAll(file.constants.keySet());
         for (int i = 0; i < params.size(); i++) {
             String name = params.get(i).name().name();
             Type type = fn.paramTypes.get(i);

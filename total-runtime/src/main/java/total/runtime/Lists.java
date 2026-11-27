@@ -25,12 +25,20 @@ public final class Lists {
         return ImmutableList.wrap(Arrays.copyOf(elements, elements.length, Object[].class));
     }
 
+    /** The largest list Total builds; larger ones fail as the JVM would, with {@link OutOfMemoryError}. */
+    private static final int MAX_SIZE = Integer.MAX_VALUE - 8;
+
     /** The integers from {@code startInclusive} up to {@code endExclusive}; empty if the range is empty. */
     public static List<Integer> range(int startInclusive, int endExclusive) {
         if (endExclusive <= startInclusive) {
             return ImmutableList.empty();
         }
-        Object[] values = new Object[endExclusive - startInclusive];
+        long size = (long) endExclusive - startInclusive;
+        if (size > MAX_SIZE) {
+            throw new OutOfMemoryError("List.range(" + startInclusive + ", " + endExclusive + ") has " + size
+                    + " elements, more than a Java list can hold");
+        }
+        Object[] values = new Object[(int) size];
         for (int i = 0; i < values.length; i++) {
             values[i] = startInclusive + i;
         }

@@ -198,20 +198,43 @@ final class CallGraph {
             }
             uses.put(f, targets);
         }
-        Set<FileSymbol> reported = new HashSet<>();
-        for (FileSymbol f : program.files) {
-            for (FileSymbol g : uses.get(f)) {
-                if (uses.getOrDefault(g, Set.of()).contains(f) && !reported.contains(f) && !reported.contains(g)) {
-                    reported.add(f);
-                    reported.add(g);
-                    ConstantSymbol c = via.get(f).get(g);
-                    diags.error(f.unit().relativePath(), c.pos(), "T302", "constant initializers in "
-                            + f.className() + " and " + g.className() + " depend on each other: " + f.className()
-                            + " -> " + g.className() + " -> " + f.className(),
-                            "Java could read a constant before it is set; move the constants into one file");
+        Set<FileSymbol> done = new HashSet<>();
+        for (FileSymbol start : program.files) {
+            List<FileSymbol> cycle = fileCycle(start, start, uses, new ArrayList<>(), new HashSet<>());
+            if (cycle == null || done.contains(start)) {
+                continue;
+            }
+            done.addAll(cycle);
+            StringBuilder chain = new StringBuilder(start.className());
+            for (FileSymbol f : cycle) {
+                chain.append(" -> ").append(f.className());
+            }
+            ConstantSymbol c = via.get(start).get(cycle.get(0));
+            diags.error(start.unit().relativePath(), c.pos(), "T302", "constant initializers depend on each "
+                    + "other across files: " + chain,
+                    "Java could read a constant before it is set; move the constants into one file");
+        }
+    }
+
+    /** A path of files from {@code from} back to {@code start} through constant initializers, or null. */
+    private static List<FileSymbol> fileCycle(FileSymbol start, FileSymbol from, Map<FileSymbol, Set<FileSymbol>> uses,
+            List<FileSymbol> path, Set<FileSymbol> seen) {
+        for (FileSymbol next : uses.getOrDefault(from, Set.of())) {
+            if (next == start) {
+                List<FileSymbol> cycle = new ArrayList<>(path);
+                cycle.add(start);
+                return cycle;
+            }
+            if (seen.add(next)) {
+                path.add(next);
+                List<FileSymbol> found = fileCycle(start, next, uses, path, seen);
+                if (found != null) {
+                    return found;
                 }
+                path.remove(path.size() - 1);
             }
         }
+        return null;
     }
 
     /** A topological order of the file's constants by what their initializers use, transitively. */

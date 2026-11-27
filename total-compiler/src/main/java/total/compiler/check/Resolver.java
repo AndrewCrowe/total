@@ -95,8 +95,10 @@ public final class Resolver {
             } else if (Names.BUILTIN_FUNCTIONS.contains(name)) {
                 diags.error(rel, f.name().pos(), "T303", "function " + name + " has the name of a built-in",
                         "choose another name");
-            } else if (Names.RESERVED.contains(name)) {
-                diags.error(rel, f.name().pos(), "T303", "name " + name + " is reserved", "choose another name");
+            } else if (Names.RESERVED.contains(name) || Names.OBJECT_METHODS.contains(name)) {
+                diags.error(rel, f.name().pos(), "T303", "name " + name + " is reserved",
+                        Names.OBJECT_METHODS.contains(name) ? "it is a method of java.lang.Object; choose another name"
+                                : "choose another name");
             } else {
                 file.functions.put(name, new FunctionSymbol(f, file));
             }
@@ -206,6 +208,9 @@ public final class Resolver {
                     if (!names.add(c.name().name())) {
                         diags.error(path(file), c.name().pos(), "T303", "duplicate component " + c.name().name(),
                                 "component names must be unique");
+                    } else if (Names.OBJECT_METHODS.contains(c.name().name())) {
+                        diags.error(path(file), c.name().pos(), "T303", "component name " + c.name().name()
+                                + " is reserved", "it is a method of java.lang.Object; choose another name");
                     }
                     t.components.add(new Field(c.name().name(), type, c.name().pos()));
                 }

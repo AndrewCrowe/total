@@ -18,6 +18,10 @@ public final class Names {
             "System", "AssertionError", "Override", "Function", "Character", "Number", "Comparable", "Iterable",
             "Record", "Enum", "Class", "Thread", "Runtime", "Exception", "Error", "Throwable", "Void");
 
+    /** Methods of {@link Object}; a static method or record component with one of these names breaks Java. */
+    public static final Set<String> OBJECT_METHODS = Set.of(
+            "toString", "hashCode", "equals", "getClass", "notify", "notifyAll", "wait", "finalize", "clone");
+
     /** Free built-in functions; user functions may not reuse these names. */
     public static final Set<String> BUILTIN_FUNCTIONS = Set.of(
             "divide", "remainder", "abs", "min", "max", "floor", "ceil", "round", "toInt", "toDouble",

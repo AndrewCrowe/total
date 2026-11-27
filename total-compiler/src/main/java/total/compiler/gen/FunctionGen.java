@@ -16,6 +16,7 @@ import total.compiler.check.Symbols.ConstantSymbol;
 import total.compiler.check.Symbols.Field;
 import total.compiler.check.Symbols.FileSymbol;
 import total.compiler.check.Symbols.FunctionSymbol;
+import total.compiler.check.Symbols.LocalKind;
 import total.compiler.check.Symbols.LocalVar;
 import total.compiler.check.Symbols.TypeSymbol;
 import total.compiler.check.Type;
@@ -48,8 +49,16 @@ final class FunctionGen {
         this.taken = taken;
     }
 
-    /** A Java expression and its precedence: 15 primary, 14 unary and cast, ..., 3 conditional, 1 lambda. */
-    private record J(String code, int prec) {}
+    /**
+     * A Java expression and its precedence: 15 primary, 14 unary and cast, ..., 3 conditional, 1 lambda.
+     * {@code boxed} is set when a Total primitive is held as {@code Integer}, {@code Long}, ... in Java, as lambda
+     * parameters and generic results are; {@code ==} on two boxed values would compare references.
+     */
+    private record J(String code, int prec, boolean boxed) {
+        J(String code, int prec) {
+            this(code, prec, false);
+        }
+    }
 
     /**
      * Where an expression is generated.
@@ -566,8 +575,13 @@ final class FunctionGen {
     private J name(NameRef n, Ctx ctx) {
         Ref ref = checked.refs.get(n);
         return switch (ref) {
-            case LocalRef l -> new J(exprFor.getOrDefault(l.local(), l.local().name()),
-                    exprFor.containsKey(l.local()) && !SIMPLE.matcher(exprFor.get(l.local())).matches() ? 14 : 15);
+            case LocalRef l -> {
+                boolean substituted = exprFor.containsKey(l.local());
+                boolean boxed = l.local().type().isPrimitive()
+                        && (substituted || l.local().kind() == LocalKind.LAMBDA_PARAM);
+                yield new J(exprFor.getOrDefault(l.local(), l.local().name()),
+                        substituted && !SIMPLE.matcher(exprFor.get(l.local())).matches() ? 14 : 15, boxed);
+            }
             case ConstantRef c -> new J(constantName(c.constant()), 15);
             case WrapperRef w -> {
                 Type.OptionT t = (Type.OptionT) checked.types.get(n);
@@ -702,7 +716,7 @@ final class FunctionGen {
             String code = a instanceof Lambda l ? lambda(l).code() : expr(a, argCtx).code();
             result = result.replace("$" + i, code);
         }
-        return new J(result, 15);
+        return new J(result, 15, b.result() instanceof Type.Var && checked.types.get(m).isPrimitive());
     }
 
     private J lambda(Lambda l) {
@@ -722,6 +736,10 @@ final class FunctionGen {
         if ((b.op().equals("==") || b.op().equals("!=")) && !(lt.isPrimitive() && rt.isPrimitive())) {
             String eq = paren(left, 15) + ".equals(" + right.code() + ")";
             return b.op().equals("==") ? new J(eq, 15) : new J("!" + eq, 14);
+        }
+        if ((b.op().equals("==") || b.op().equals("!=")) && left.boxed() && right.boxed()) {
+            // Unbox one side so Java compares values, not references.
+            left = new J("(" + types.java(lt, false) + ") " + paren(left, 14), 14);
         }
         int prec = switch (b.op()) {
             case "*", "/", "%" -> 13;
@@ -761,7 +779,7 @@ final class FunctionGen {
             ctx.pre().add("if (" + temp + ".isEmpty()) {");
             ctx.pre().add(STEP + "return " + types.use("java.util.Optional") + ".empty();");
             ctx.pre().add("}");
-            return new J(temp + ".orElseThrow()", 15);
+            return new J(temp + ".orElseThrow()", 15, true);
         }
         Type.ResultT r = (Type.ResultT) type;
         String temp = fresh(base + "Result");
@@ -772,6 +790,6 @@ final class FunctionGen {
                 + ") {");
         ctx.pre().add(STEP + "return " + result + ".err(" + err + ".error());");
         ctx.pre().add("}");
-        return new J(temp + ".orElseThrow()", 15);
+        return new J(temp + ".orElseThrow()", 15, true);
     }
 }
