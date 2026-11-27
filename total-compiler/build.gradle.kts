@@ -31,3 +31,10 @@ application {
     mainClass.set("total.compiler.Main")
     applicationName = "totalc"
 }
+
+val testsDir = rootProject.layout.projectDirectory.dir("tests")
+
+tasks.test {
+    inputs.dir(testsDir).withPropertyName("corpus")
+    systemProperty("total.testsDir", testsDir.asFile.absolutePath)
+}

@@ -186,10 +186,15 @@ public final class Resolver {
                     : ((Ast.SealedDecl) t.decl()).extendsNames();
             for (Name s : supers) {
                 TypeSymbol sup = program.lookupType(file, s.name());
-                if (sup == null || sup.isRecord() || !sup.packageName().equals(t.packageName())) {
+                if (sup == null || sup.isRecord()) {
                     diags.error(path(file), s.pos(), "T104", t.simpleName() + " implements " + s.name()
-                            + ", which is not a sealed interface declared in Total in package " + t.packageName(),
-                            "a Total type may only implement sealed interfaces from its own package");
+                            + ", which is not a sealed interface declared in Total",
+                            sup == null ? "declare it: sealed interface " + s.name() + " permits " + t.simpleName()
+                                    + " {}" : "records cannot be extended; declare a sealed interface");
+                } else if (!sup.packageName().equals(t.packageName())) {
+                    diags.error(path(file), s.pos(), "T104", t.simpleName() + " implements " + s.name()
+                            + ", which is declared in package " + sup.packageName() + ", not " + t.packageName(),
+                            "a sealed interface permits only types from its own package");
                 } else if (!t.supertypes.contains(sup)) {
                     t.supertypes.add(sup);
                 }

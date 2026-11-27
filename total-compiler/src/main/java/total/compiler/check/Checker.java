@@ -115,6 +115,7 @@ public final class Checker {
                     fn.returnType instanceof Type.ResultT ? "end every path with return or fail"
                             : "end every path with return");
         }
+        popScope();
         out.localNames.put(fn, List.copyOf(declaredNames));
         end();
     }
@@ -299,6 +300,9 @@ public final class Checker {
             return;
         }
         Type t = expr(s.expr(), null, false);
+        if (t.hasError()) {
+            return;
+        }
         String hint = t instanceof Type.ResultT || t instanceof Type.OptionT
                 ? "add ? to propagate a failure, or bind the value to a local"
                 : "bind the value to a local or remove the statement; Total code has no side effects";
@@ -1397,7 +1401,8 @@ public final class Checker {
             if (r != null || Builtins.isStaticQualifier(q.name())) {
                 error(f.pos(), "T203", "Java field " + q.name() + "." + f.name().name() + " cannot be used in Total",
                         q.name().equals("Integer") || q.name().equals("Long")
-                                ? "write the number as a literal, or declare a constant" : null);
+                                ? "write the number as a literal, or declare a constant"
+                                : r != null ? r.hint() : null);
                 return Type.ERROR;
             }
             error(q.pos(), "T201", "unknown name " + q.name());
@@ -1514,7 +1519,7 @@ public final class Checker {
                 if (l == Type.STRING || r == Type.STRING) {
                     for (Type t : List.of(l, r)) {
                         if (t != Type.STRING && !t.isPrimitive()) {
-                            error(t == l ? b.left().pos() : b.right().pos(), "T217", "string + cannot take a "
+                            error(t == l ? b.left().pos() : b.right().pos(), "T217", "string + cannot take a value of type "
                                     + t, "only Strings and primitives can be concatenated; no toString() is "
                                             + "ever called");
                             return Type.ERROR;

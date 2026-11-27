@@ -15,7 +15,7 @@ public final class Diagnostics {
     }
 
     public void error(Path file, Pos pos, String code, String message, String hint) {
-        all.add(new Diagnostic(file, pos, code, message, Optional.of(hint)));
+        all.add(new Diagnostic(file, pos, code, message, Optional.ofNullable(hint)));
     }
 
     public boolean hasErrors() {
