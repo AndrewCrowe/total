@@ -59,6 +59,14 @@ Map<String, int> restock(Map<String, int> m) {
     return m.with("plums", 4).with("apples", 1).without("pears");
 }
 
+Map<String, int> combined(Map<String, int> a, Map<String, int> b) {
+    return a.merge(b, (x, y) -> x + y);
+}
+
+Map<String, int> overlaid(Map<String, int> a, Map<String, int> b) {
+    return a.putAll(b).withoutAll(Set.of("pears"));
+}
+
 List<String> keysAndValues(Map<String, int> m) {
     val keys = m.keySet().toList();
     val values = m.values().map(v -> "" + v);

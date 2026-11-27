@@ -1,5 +1,6 @@
 package total.runtime;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -119,11 +120,11 @@ public final class Bytes {
 
     /** The unsigned values, each 0-255. */
     public List<Integer> toList() {
-        Object[] values = new Object[data.length];
+        List<Integer> values = new ArrayList<>(data.length);
         for (int i = 0; i < data.length; i++) {
-            values[i] = u8(i);
+            values.add(u8(i));
         }
-        return ImmutableList.wrap(values);
+        return ImmutableList.copyOf(values);
     }
 
     @Override

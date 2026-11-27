@@ -52,6 +52,13 @@ class CollectionsTest {
         assertEquals(1, restocked.get("apples"));
         assertEquals(List.of("apples", "pears", "3", "5", "apples=3", "pears=5"), Collections.keysAndValues(m));
         assertEquals(List.of(), Collections.keysAndValues(Map.of()));
+
+        Map<String, Integer> delivery = new LinkedHashMap<>();
+        delivery.put("kiwis", 2);
+        delivery.put("apples", 4);
+        assertEquals(List.of("apples", "pears", "kiwis"), new ArrayList<>(Collections.combined(m, delivery).keySet()));
+        assertEquals(Map.of("apples", 7, "pears", 5, "kiwis", 2), Collections.combined(m, delivery));
+        assertEquals(Map.of("apples", 4, "kiwis", 2), Collections.overlaid(m, delivery));
     }
 
     @Test

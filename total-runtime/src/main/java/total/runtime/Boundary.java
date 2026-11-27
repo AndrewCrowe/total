@@ -1,11 +1,13 @@
 package total.runtime;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Normalizes values that Java passes into Total, before any Total code runs.
@@ -16,90 +18,115 @@ import java.util.Set;
  *       iteration order. Collections Total built are returned as they are.
  *   <li>Total records are not walked: their constructors already rejected {@code null} and copied collections.
  * </ul>
+ *
+ * <p>Generated code passes the top-level path as a string. Paths below it are built only if a check fails.
  */
 public final class Boundary {
     private Boundary() {}
 
-    /** Normalizes one value found at {@code path}. */
+    /** Normalizes one value; {@code path} describes where it was found, for the error message. */
     @FunctionalInterface
     public interface Element<T> {
-        T normalize(T value, String path);
+        T normalize(T value, Supplier<String> path);
     }
 
     /** Rejects {@code null}. The element normalizer for strings, boxed numbers, {@link Bytes} and records. */
-    public static <T> T notNull(T value, String path) {
+    public static <T> T notNull(T value, Supplier<String> path) {
         if (value == null) {
-            throw new NullPointerException(path + " is null");
+            throw new NullPointerException(path.get() + " is null");
         }
         return value;
     }
 
+    public static <T> T notNull(T value, String path) {
+        return notNull(value, () -> path);
+    }
+
     public static <T> List<T> list(List<T> value, String path, Element<T> element) {
+        return list(value, () -> path, element);
+    }
+
+    public static <T> List<T> list(List<T> value, Supplier<String> path, Element<T> element) {
         notNull(value, path);
         if (value instanceof ImmutableList<T> list) {
             return list;
         }
-        Object[] result = new Object[value.size()];
-        int i = 0;
+        List<T> result = new ArrayList<>(value.size());
         for (T item : value) {
-            if (i == result.length) {
-                throw new IllegalStateException(path + " changed size while it was being copied");
-            }
-            result[i] = element.normalize(item, path + "[" + i + "]");
-            i++;
+            int index = result.size();
+            result.add(element.normalize(item, () -> path.get() + "[" + index + "]"));
         }
-        if (i != result.length) {
-            throw new IllegalStateException(path + " changed size while it was being copied");
-        }
-        return ImmutableList.wrap(result);
+        return ImmutableList.copyOf(result);
     }
 
     public static <T> Set<T> set(Set<T> value, String path, Element<T> element) {
+        return set(value, () -> path, element);
+    }
+
+    public static <T> Set<T> set(Set<T> value, Supplier<String> path, Element<T> element) {
         notNull(value, path);
         if (value instanceof ImmutableSet<T> set) {
             return set;
         }
-        LinkedHashSet<T> result = new LinkedHashSet<>();
+        Set<T> result = new LinkedHashSet<>();
         int i = 0;
         for (T item : value) {
-            result.add(element.normalize(item, path + "[" + i + "]"));
-            i++;
+            int index = i++;
+            result.add(element.normalize(item, () -> path.get() + "[" + index + "]"));
         }
-        return ImmutableSet.wrap(result);
+        return ImmutableSet.copyOf(result);
     }
 
     public static <K, V> Map<K, V> map(Map<K, V> value, String path, Element<K> key, Element<V> val) {
+        return map(value, () -> path, key, val);
+    }
+
+    public static <K, V> Map<K, V> map(Map<K, V> value, Supplier<String> path, Element<K> key, Element<V> val) {
         notNull(value, path);
         if (value instanceof ImmutableMap<K, V> map) {
             return map;
         }
-        LinkedHashMap<K, V> result = new LinkedHashMap<>();
+        Map<K, V> result = new LinkedHashMap<>();
         int i = 0;
         for (Map.Entry<K, V> entry : value.entrySet()) {
-            K k = key.normalize(entry.getKey(), path + ".keys[" + i + "]");
-            V v = val.normalize(entry.getValue(), path + ".values[" + i + "]");
+            int index = i++;
+            K k = key.normalize(entry.getKey(), () -> path.get() + ".keys[" + index + "]");
+            V v = val.normalize(entry.getValue(), () -> path.get() + ".values[" + index + "]");
             result.put(k, v);
-            i++;
         }
-        return ImmutableMap.wrap(result);
+        return ImmutableMap.copyOf(result);
     }
 
     public static <T> Optional<T> option(Optional<T> value, String path, Element<T> element) {
+        return option(value, () -> path, element);
+    }
+
+    public static <T> Optional<T> option(Optional<T> value, Supplier<String> path, Element<T> element) {
         notNull(value, path);
-        return value.isPresent() ? Optional.of(element.normalize(value.get(), path + ".get()")) : value;
+        return value.isPresent() ? Optional.of(element.normalize(value.get(), () -> path.get() + ".get()")) : value;
     }
 
     public static <T, E> Result<T, E> result(Result<T, E> value, String path, Element<T> ok, Element<E> err) {
+        return result(value, () -> path, ok, err);
+    }
+
+    public static <T, E> Result<T, E> result(
+            Result<T, E> value, Supplier<String> path, Element<T> ok, Element<E> err) {
         notNull(value, path);
         if (value instanceof Result.Ok<T, E> o) {
-            return Result.ok(ok.normalize(o.value(), path + ".value()"));
+            return Result.ok(ok.normalize(o.value(), () -> path.get() + ".value()"));
         }
-        return Result.err(err.normalize(((Result.Err<T, E>) value).error(), path + ".error()"));
+        return Result.err(err.normalize(((Result.Err<T, E>) value).error(), () -> path.get() + ".error()"));
     }
 
     public static <A, B> Pair<A, B> pair(Pair<A, B> value, String path, Element<A> first, Element<B> second) {
+        return pair(value, () -> path, first, second);
+    }
+
+    public static <A, B> Pair<A, B> pair(
+            Pair<A, B> value, Supplier<String> path, Element<A> first, Element<B> second) {
         notNull(value, path);
-        return Pair.of(first.normalize(value.first(), path + ".first()"),
-                second.normalize(value.second(), path + ".second()"));
+        return Pair.of(first.normalize(value.first(), () -> path.get() + ".first()"),
+                second.normalize(value.second(), () -> path.get() + ".second()"));
     }
 }

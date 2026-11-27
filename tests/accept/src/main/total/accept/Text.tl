@@ -9,10 +9,6 @@ Option<String> between(String s, String open, String close) {
     return rest.slice(0, end);
 }
 
-List<String> fields(String line) {
-    return line.splitOn(",").map(f -> f.strip());
-}
-
 String shout(String s) {
     return s.toUpperCase() + "!" + s.toLowerCase().replace("a", "4");
 }

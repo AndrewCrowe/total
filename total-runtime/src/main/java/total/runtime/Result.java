@@ -75,12 +75,12 @@ public sealed interface Result<T, E> permits Result.Ok, Result.Err {
         return this instanceof Ok<T, E> ok ? ok.value() : other;
     }
 
-    /** Returns the value, or throws an unchecked {@link TotalErrorException} carrying the error. */
+    /** Returns the value, or throws an unchecked {@link TotalErrorException} whose message is the error's text. */
     default T orElseThrow() {
         if (this instanceof Ok<T, E> ok) {
             return ok.value();
         }
-        throw new TotalErrorException(((Err<T, E>) this).error());
+        throw new TotalErrorException(String.valueOf(((Err<T, E>) this).error()));
     }
 
     /** Returns the value, or throws the exception that {@code f} builds from the error. */

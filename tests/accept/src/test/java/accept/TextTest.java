@@ -13,7 +13,6 @@ class TextTest {
     void stringOperations() {
         assertEquals(Optional.of("inner"), Text.between("a[inner]b", "[", "]"));
         assertEquals(Optional.empty(), Text.between("a[inner", "[", "]"));
-        assertEquals(List.of("a", "b", "", "c"), Text.fields(" a, b ,, c"));
         assertEquals("ABC!4bc", Text.shout("aBc"));
         assertTrue(Text.affixes("abmyz"));
         assertFalse(Text.affixes("abyz"));

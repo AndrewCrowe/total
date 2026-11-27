@@ -33,7 +33,7 @@ class RuntimeTest {
         assertEquals(Optional.of(2), ok.toOptional());
         assertEquals(Optional.of("bad"), err.toErrorOptional());
         TotalErrorException e = assertThrows(TotalErrorException.class, err::orElseThrow);
-        assertEquals("bad", e.error());
+        assertEquals("bad", e.getMessage());
         assertThrows(IllegalStateException.class, () -> err.orElseThrow(IllegalStateException::new));
         assertEquals(Result.ok(Unit.VALUE), Result.<String>ok());
         assertThrows(NullPointerException.class, () -> Result.ok(null));
@@ -125,15 +125,28 @@ class RuntimeTest {
     }
 
     @Test
+    void mapsCombine() {
+        Map<String, Integer> m = Maps.ofEntries(Map.entry("a", 1), Map.entry("b", 2));
+        Map<String, Integer> other = Maps.ofEntries(Map.entry("c", 30), Map.entry("b", 20));
+
+        Map<String, Integer> put = Maps.putAll(m, other);
+        assertEquals(List.of(Pair.of("a", 1), Pair.of("b", 20), Pair.of("c", 30)), Maps.entries(put));
+
+        Map<String, Integer> merged = Maps.merge(m, other, Integer::sum);
+        assertEquals(List.of(Pair.of("a", 1), Pair.of("b", 22), Pair.of("c", 30)), Maps.entries(merged));
+        assertEquals(Map.of("a", 1, "b", 2), m);
+
+        assertEquals(Map.of("b", 2), Maps.withoutAll(m, Sets.of("a", "z")));
+        assertEquals(m, Maps.withoutAll(m, Sets.of()));
+    }
+
+    @Test
     void stringOperations() {
         assertEquals(Optional.of(1), Strings.find("abc", "b"));
         assertEquals(Optional.empty(), Strings.find("abc", "z"));
         assertEquals(Optional.of("bc"), Strings.slice("abc", 1, 3));
         assertEquals(Optional.empty(), Strings.slice("abc", 2, 1));
         assertEquals(Optional.empty(), Strings.slice("abc", 0, 4));
-        assertEquals(List.of("a", "", "b", ""), Strings.splitOn("a,,b,", ","));
-        assertEquals(List.of("a.b"), Strings.splitOn("a.b", ""));
-        assertEquals(List.of("x", "y"), Strings.splitOn("x||y", "||"));
     }
 
     @Test
@@ -226,5 +239,32 @@ class RuntimeTest {
         Map<String, Integer> m = Boundary.map(accessOrdered, "m", Boundary::notNull, Boundary::notNull);
         m.get("a");
         assertEquals(List.of("a", "b"), new ArrayList<>(m.keySet()));
+    }
+
+    @Test
+    void helperResultsAreNotCopiedAgainAtTheBoundary() {
+        List<Integer> mapped = Lists.map(Lists.range(0, 3), x -> x * 2);
+        assertSame(mapped, Boundary.list(mapped, "xs", Boundary::notNull));
+        Set<Integer> filtered = Sets.filter(Sets.of(1, 2, 3), x -> x > 1);
+        assertSame(filtered, Boundary.set(filtered, "s", Boundary::notNull));
+        Map<Boolean, List<Integer>> groups = Lists.groupBy(Lists.of(1, 2, 3), x -> x % 2 == 0);
+        assertSame(groups, Boundary.map(groups, "m", Boundary::notNull, Boundary::notNull));
+        assertSame(groups.get(false), Boundary.list(groups.get(false), "g", Boundary::notNull));
+        assertThrows(UnsupportedOperationException.class, () -> {
+            var it = filtered.iterator();
+            it.next();
+            it.remove();
+        });
+    }
+
+    @Test
+    void boundaryBuildsPathsOnlyOnFailure() {
+        int[] built = {0};
+        Boundary.list(List.of("a", "b"), "xs", (item, path) -> item);
+        Boundary.list(List.of("a", "b"), () -> {
+            built[0]++;
+            return "xs";
+        }, Boundary::notNull);
+        assertEquals(0, built[0]);
     }
 }

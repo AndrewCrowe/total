@@ -1,5 +1,6 @@
 package total.runtime;
 
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -14,59 +15,39 @@ public final class Sets {
     /** A set of the given elements in order. Unlike {@link Set#of}, duplicates are allowed: the first one is kept. */
     @SafeVarargs
     public static <T> Set<T> of(T... elements) {
-        LinkedHashSet<T> result = new LinkedHashSet<>();
+        List<T> result = new ArrayList<>(elements.length);
         for (T element : elements) {
             result.add(Objects.requireNonNull(element));
         }
-        return ImmutableSet.wrap(result);
+        return ImmutableSet.copyOf(result);
     }
 
     public static <T> Set<T> filter(Set<T> set, Predicate<? super T> keep) {
-        LinkedHashSet<T> result = new LinkedHashSet<>();
-        for (T element : set) {
-            if (keep.test(element)) {
-                result.add(element);
-            }
-        }
-        return ImmutableSet.wrap(result);
+        return set.stream().filter(keep).collect(ImmutableSet.collector());
     }
 
     public static <T, R> Set<R> map(Set<T> set, Function<? super T, ? extends R> f) {
-        LinkedHashSet<R> result = new LinkedHashSet<>();
-        for (T element : set) {
-            result.add(f.apply(element));
-        }
-        return ImmutableSet.wrap(result);
+        return set.stream().<R>map(f).collect(ImmutableSet.collector());
     }
 
     public static <T> boolean any(Set<T> set, Predicate<? super T> matches) {
-        for (T element : set) {
-            if (matches.test(element)) {
-                return true;
-            }
-        }
-        return false;
+        return set.stream().anyMatch(matches);
     }
 
     public static <T> boolean all(Set<T> set, Predicate<? super T> matches) {
-        for (T element : set) {
-            if (!matches.test(element)) {
-                return false;
-            }
-        }
-        return true;
+        return set.stream().allMatch(matches);
     }
 
     public static <T> Set<T> with(Set<T> set, T element) {
-        LinkedHashSet<T> result = new LinkedHashSet<>(set);
+        Set<T> result = new LinkedHashSet<>(set);
         result.add(Objects.requireNonNull(element));
-        return ImmutableSet.wrap(result);
+        return ImmutableSet.copyOf(result);
     }
 
     public static <T> Set<T> without(Set<T> set, T element) {
-        LinkedHashSet<T> result = new LinkedHashSet<>(set);
+        Set<T> result = new LinkedHashSet<>(set);
         result.remove(element);
-        return ImmutableSet.wrap(result);
+        return ImmutableSet.copyOf(result);
     }
 
     public static <T> List<T> toList(Set<T> set) {

@@ -150,23 +150,41 @@ public final class Collections {
         return Maps.without(Maps.with(Maps.with(m, "plums", 4), "apples", 1), "pears");
     }
 
+    public static Map<String, Integer> combined(Map<String, Integer> a, Map<String, Integer> b) {
+        return combinedImpl(Boundary.map(a, "a", Boundary::notNull, Boundary::notNull), Boundary.map(b, "b", Boundary::notNull, Boundary::notNull));
+    }
+
+    private static Map<String, Integer> combinedImpl(Map<String, Integer> a, Map<String, Integer> b) {
+        // Collections.tl:63
+        return Maps.merge(a, b, (x, y) -> x + y);
+    }
+
+    public static Map<String, Integer> overlaid(Map<String, Integer> a, Map<String, Integer> b) {
+        return overlaidImpl(Boundary.map(a, "a", Boundary::notNull, Boundary::notNull), Boundary.map(b, "b", Boundary::notNull, Boundary::notNull));
+    }
+
+    private static Map<String, Integer> overlaidImpl(Map<String, Integer> a, Map<String, Integer> b) {
+        // Collections.tl:67
+        return Maps.withoutAll(Maps.putAll(a, b), Sets.of("pears"));
+    }
+
     public static List<String> keysAndValues(Map<String, Integer> m) {
         return keysAndValuesImpl(Boundary.map(m, "m", Boundary::notNull, Boundary::notNull));
     }
 
     private static List<String> keysAndValuesImpl(Map<String, Integer> m) {
-        // Collections.tl:63
+        // Collections.tl:71
         List<String> keys = Sets.toList(Maps.keySet(m));
-        // Collections.tl:64
+        // Collections.tl:72
         List<String> values = Lists.map(Maps.values(m), v -> "" + v);
-        // Collections.tl:65
+        // Collections.tl:73
         List<String> pairs = Lists.map(Maps.entries(m), e -> e.first() + "=" + e.second());
-        // Collections.tl:66
+        // Collections.tl:74
         if (m.containsKey("x") || m.isEmpty()) {
-            // Collections.tl:67
+            // Collections.tl:75
             return Lists.of();
         }
-        // Collections.tl:69
+        // Collections.tl:77
         return Lists.concat(Lists.concat(keys, values), pairs);
     }
 
@@ -175,36 +193,36 @@ public final class Collections {
     }
 
     private static Set<Integer> setOpsImpl(Set<Integer> s) {
-        // Collections.tl:73
+        // Collections.tl:81
         Set<Integer> more = Sets.without(Sets.with(s, 100), 1);
-        // Collections.tl:74
+        // Collections.tl:82
         if (more.contains(2) && more.size() > 0 && !more.isEmpty() && Sets.any(more, x -> x > 50) && Sets.all(more, x -> x > 0)) {
-            // Collections.tl:75
+            // Collections.tl:83
             return Sets.map(Sets.filter(more, x -> x != 2), x -> x * 10);
         }
-        // Collections.tl:77
+        // Collections.tl:85
         return Sets.of(0, 0, 1);
     }
 
     public static List<Long> widenedElements() {
-        // Collections.tl:81
+        // Collections.tl:89
         return Lists.of(1L, 2L, 3L);
     }
 
     public static List<Optional<Integer>> options() {
-        // Collections.tl:85
+        // Collections.tl:93
         return Lists.of(Optional.of(1), Optional.<Integer>empty());
     }
 
     public static List<Integer> emptyThenAppend() {
-        // Collections.tl:89
+        // Collections.tl:97
         List<Integer> empty = Lists.of();
-        // Collections.tl:90
+        // Collections.tl:98
         return Lists.append(empty, 1);
     }
 
     public static List<List<Integer>> nestedLists(int n) {
-        // Collections.tl:94
+        // Collections.tl:102
         return Lists.map(Lists.range(0, n), i -> Lists.range(0, i));
     }
 }

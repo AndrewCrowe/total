@@ -1,7 +1,5 @@
 package total.runtime;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
 
 /**
@@ -23,25 +21,5 @@ public final class Strings {
             return Optional.empty();
         }
         return Optional.of(s.substring(start, end));
-    }
-
-    /**
-     * Splits on a literal separator, keeping empty parts, so {@code "a,,b,"} gives {@code ["a", "", "b", ""]}.
-     * An empty separator returns the whole string as the only part. Replaces {@code split}, which takes a regex
-     * and drops trailing empty parts.
-     */
-    public static List<String> splitOn(String s, String separator) {
-        if (separator.isEmpty()) {
-            return Lists.of(s);
-        }
-        List<String> parts = new ArrayList<>();
-        int start = 0;
-        int index;
-        while ((index = s.indexOf(separator, start)) >= 0) {
-            parts.add(s.substring(start, index));
-            start = index + separator.length();
-        }
-        parts.add(s.substring(start));
-        return ImmutableList.copyOf(parts);
     }
 }

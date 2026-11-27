@@ -92,6 +92,9 @@ public final class Builtins {
         "Map<K, V>.entries(): List<Pair<K, V>> = Maps.entries($r)",
         "Map<K, V>.with(K, V): Map<K, V> = Maps.with($r, $0, $1)",
         "Map<K, V>.without(K): Map<K, V> = Maps.without($r, $0)",
+        "Map<K, V>.putAll(Map<K, V>): Map<K, V> = Maps.putAll($r, $0)",
+        "Map<K, V>.withoutAll(Set<K>): Map<K, V> = Maps.withoutAll($r, $0)",
+        "Map<K, V>.merge(Map<K, V>, (V, V) -> V): Map<K, V> = Maps.merge($r, $0, $1)",
         "Map<K, V>.size(): int = $r.size()",
         "Map<K, V>.isEmpty(): boolean = $r.isEmpty()",
         // Option<T>
@@ -113,7 +116,6 @@ public final class Builtins {
         "String.isEmpty(): boolean = $r.isEmpty()",
         "String.find(String): Option<int> = Strings.find($r, $0)",
         "String.slice(int, int): Option<String> = Strings.slice($r, $0, $1)",
-        "String.splitOn(String): List<String> = Strings.splitOn($r, $0)",
         "String.startsWith(String): boolean = $r.startsWith($0)",
         "String.endsWith(String): boolean = $r.endsWith($0)",
         "String.contains(String): boolean = $r.contains($0)",
@@ -214,8 +216,7 @@ public final class Builtins {
                     Map.entry("lastIndexOf", new Replacement("T204", "lastIndexOf returns -1; not available in v0.2")),
                     Map.entry("charAt", new Replacement("T204", "use slice(i, i + 1), which returns Option<String>")),
                     Map.entry("codePointAt", new Replacement("T204", "use slice(i, i + 1)")),
-                    Map.entry("split", new Replacement("T204", "use splitOn(separator), which takes a literal "
-                            + "separator and keeps empty parts")),
+                    Map.entry("split", new Replacement("T203", "splitting strings is not available in v0.2")),
                     Map.entry("matches", new Replacement("T203", "regular expressions are not supported")),
                     Map.entry("replaceAll", new Replacement("T203", "regular expressions are not supported; use replace")),
                     Map.entry("replaceFirst", new Replacement("T203", "regular expressions are not supported")),
@@ -244,7 +245,6 @@ public final class Builtins {
                     "put", new Replacement("T203", "maps are immutable; use with(k, v), which returns a new map"),
                     "remove", new Replacement("T203", "maps are immutable; use without(k)"),
                     "entrySet", new Replacement("T203", "use entries(), which returns List<Pair<K, V>>"),
-                    "merge", new Replacement("T203", "use with(k, v)"),
                     "compute", new Replacement("T203", "use with(k, v)"),
                     "forEach", new Replacement("T203", "Total has no effects; use entries().map(...)")),
             "Option", Map.of(

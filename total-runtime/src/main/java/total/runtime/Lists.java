@@ -1,10 +1,9 @@
 package total.runtime;
 
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -12,56 +11,48 @@ import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
-/** List operations used by generated code. Every method returns a new immutable list and never throws. */
+/**
+ * List operations used by generated code. Every method returns a new immutable list and never throws.
+ *
+ * <p>Generated code calls these rather than emitting stream pipelines, so that every list Total builds is an
+ * {@link ImmutableList} that {@link Boundary} will not copy again, and so each built-in has one fixed translation.
+ */
 public final class Lists {
     private Lists() {}
 
     @SafeVarargs
     public static <T> List<T> of(T... elements) {
+        List<T> result = new ArrayList<>(elements.length);
         for (T element : elements) {
-            Objects.requireNonNull(element);
+            result.add(Objects.requireNonNull(element));
         }
-        return ImmutableList.wrap(Arrays.copyOf(elements, elements.length, Object[].class));
+        return ImmutableList.copyOf(result);
     }
 
-    /** The largest list Total builds; larger ones fail as the JVM would, with {@link OutOfMemoryError}. */
-    private static final int MAX_SIZE = Integer.MAX_VALUE - 8;
-
-    /** The integers from {@code startInclusive} up to {@code endExclusive}; empty if the range is empty. */
+    /**
+     * The integers from {@code startInclusive} up to {@code endExclusive}; empty if the range is empty. A range
+     * too large to hold fails with the JVM's own {@link OutOfMemoryError}.
+     */
     public static List<Integer> range(int startInclusive, int endExclusive) {
         if (endExclusive <= startInclusive) {
             return ImmutableList.empty();
         }
-        long size = (long) endExclusive - startInclusive;
-        if (size > MAX_SIZE) {
-            throw new OutOfMemoryError("List.range(" + startInclusive + ", " + endExclusive + ") has " + size
-                    + " elements, more than a Java list can hold");
+        List<Integer> values = new ArrayList<>((int) Math.min((long) endExclusive - startInclusive, Integer.MAX_VALUE));
+        for (int i = startInclusive; i < endExclusive; i++) {
+            values.add(i);
         }
-        Object[] values = new Object[(int) size];
-        for (int i = 0; i < values.length; i++) {
-            values[i] = startInclusive + i;
-        }
-        return ImmutableList.wrap(values);
+        return ImmutableList.copyOf(values);
     }
 
     public static <T, R> List<R> map(List<T> list, Function<? super T, ? extends R> f) {
-        Object[] result = new Object[list.size()];
-        int i = 0;
-        for (T element : list) {
-            result[i++] = f.apply(element);
-        }
-        return ImmutableList.wrap(result);
+        return list.stream().<R>map(f).collect(ImmutableList.collector());
     }
 
     public static <T> List<T> filter(List<T> list, Predicate<? super T> keep) {
-        List<T> result = new ArrayList<>();
-        for (T element : list) {
-            if (keep.test(element)) {
-                result.add(element);
-            }
-        }
-        return ImmutableList.copyOf(result);
+        return list.stream().filter(keep).collect(ImmutableList.collector());
     }
 
     public static <T, R> R reduce(List<T> list, R initial, BiFunction<? super R, ? super T, ? extends R> f) {
@@ -73,38 +64,19 @@ public final class Lists {
     }
 
     public static <T, R> List<R> flatMap(List<T> list, Function<? super T, ? extends List<? extends R>> f) {
-        List<R> result = new ArrayList<>();
-        for (T element : list) {
-            result.addAll(f.apply(element));
-        }
-        return ImmutableList.copyOf(result);
+        return list.stream().<R>flatMap(element -> f.apply(element).stream()).collect(ImmutableList.collector());
     }
 
     public static <T> Optional<T> find(List<T> list, Predicate<? super T> matches) {
-        for (T element : list) {
-            if (matches.test(element)) {
-                return Optional.of(element);
-            }
-        }
-        return Optional.empty();
+        return list.stream().filter(matches).findFirst();
     }
 
     public static <T> boolean any(List<T> list, Predicate<? super T> matches) {
-        for (T element : list) {
-            if (matches.test(element)) {
-                return true;
-            }
-        }
-        return false;
+        return list.stream().anyMatch(matches);
     }
 
     public static <T> boolean all(List<T> list, Predicate<? super T> matches) {
-        for (T element : list) {
-            if (!matches.test(element)) {
-                return false;
-            }
-        }
-        return true;
+        return list.stream().allMatch(matches);
     }
 
     public static <T> Optional<T> first(List<T> list) {
@@ -138,22 +110,24 @@ public final class Lists {
     }
 
     public static <T> List<T> append(List<T> list, T element) {
-        Object[] result = Arrays.copyOf(list.toArray(), list.size() + 1);
-        result[list.size()] = Objects.requireNonNull(element);
-        return ImmutableList.wrap(result);
+        List<T> result = new ArrayList<>(list.size() + 1);
+        result.addAll(list);
+        result.add(Objects.requireNonNull(element));
+        return ImmutableList.copyOf(result);
     }
 
     public static <T> List<T> prepend(List<T> list, T element) {
-        Object[] result = new Object[list.size() + 1];
-        result[0] = Objects.requireNonNull(element);
-        System.arraycopy(list.toArray(), 0, result, 1, list.size());
-        return ImmutableList.wrap(result);
+        List<T> result = new ArrayList<>(list.size() + 1);
+        result.add(Objects.requireNonNull(element));
+        result.addAll(list);
+        return ImmutableList.copyOf(result);
     }
 
     public static <T> List<T> concat(List<T> list, List<T> other) {
-        Object[] result = Arrays.copyOf(list.toArray(), list.size() + other.size());
-        System.arraycopy(other.toArray(), 0, result, list.size(), other.size());
-        return ImmutableList.wrap(result);
+        List<T> result = new ArrayList<>(list.size() + other.size());
+        result.addAll(list);
+        result.addAll(other);
+        return ImmutableList.copyOf(result);
     }
 
     /**
@@ -162,51 +136,34 @@ public final class Lists {
      */
     public static <T, K extends Comparable<? super K>> List<T> sortedBy(
             List<T> list, Function<? super T, ? extends K> key) {
-        List<Pair<K, T>> keyed = new ArrayList<>(list.size());
-        for (T element : list) {
-            keyed.add(Pair.of(key.apply(element), element));
-        }
-        keyed.sort(Comparator.comparing(Pair::first));
-        Object[] result = new Object[keyed.size()];
-        for (int i = 0; i < result.length; i++) {
-            result[i] = keyed.get(i).second();
-        }
-        return ImmutableList.wrap(result);
+        return list.stream()
+                .map(element -> Pair.<K, T>of(key.apply(element), element))
+                .sorted(Comparator.comparing(Pair::first))
+                .map(Pair::second)
+                .collect(ImmutableList.collector());
     }
 
     public static <T> List<T> reversed(List<T> list) {
-        Object[] result = new Object[list.size()];
-        int i = result.length;
-        for (T element : list) {
-            result[--i] = element;
-        }
-        return ImmutableList.wrap(result);
+        List<T> result = new ArrayList<>(list);
+        Collections.reverse(result);
+        return ImmutableList.copyOf(result);
     }
 
     /** The list without repeats, keeping the first occurrence of each element. */
     public static <T> List<T> distinct(List<T> list) {
-        return ImmutableList.copyOf(new LinkedHashSet<>(list));
+        return list.stream().distinct().collect(ImmutableList.collector());
     }
 
     /** Groups elements by key. Keys keep the order of their first occurrence; groups keep list order. */
     public static <T, K> Map<K, List<T>> groupBy(List<T> list, Function<? super T, ? extends K> key) {
-        LinkedHashMap<K, List<T>> groups = new LinkedHashMap<>();
-        for (T element : list) {
-            groups.computeIfAbsent(key.apply(element), k -> new ArrayList<>()).add(element);
-        }
-        LinkedHashMap<K, List<T>> result = new LinkedHashMap<>();
-        for (Map.Entry<K, List<T>> group : groups.entrySet()) {
-            result.put(group.getKey(), ImmutableList.copyOf(group.getValue()));
-        }
-        return ImmutableMap.wrap(result);
+        return ImmutableMap.copyOf(list.stream().collect(
+                Collectors.groupingBy(key, LinkedHashMap::new, ImmutableList.collector())));
     }
 
     /** Pairs elements by position, stopping at the end of the shorter list. */
     public static <T, U> List<Pair<T, U>> zip(List<T> list, List<U> other) {
-        Object[] result = new Object[Math.min(list.size(), other.size())];
-        for (int i = 0; i < result.length; i++) {
-            result[i] = Pair.of(list.get(i), other.get(i));
-        }
-        return ImmutableList.wrap(result);
+        return IntStream.range(0, Math.min(list.size(), other.size()))
+                .mapToObj(i -> Pair.of(list.get(i), other.get(i)))
+                .collect(ImmutableList.collector());
     }
 }

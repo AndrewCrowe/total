@@ -6,7 +6,6 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import total.runtime.Boundary;
-import total.runtime.Lists;
 import total.runtime.Numbers;
 import total.runtime.Strings;
 
@@ -41,21 +40,15 @@ public final class Text {
         return Strings.slice(rest, 0, end);
     }
 
-    public static List<String> fields(String line) {
-        Objects.requireNonNull(line, "line");
-        // Text.tl:13
-        return Lists.map(Strings.splitOn(line, ","), f -> f.strip());
-    }
-
     public static String shout(String s) {
         Objects.requireNonNull(s, "s");
-        // Text.tl:17
+        // Text.tl:13
         return s.toUpperCase(Locale.ROOT) + "!" + s.toLowerCase(Locale.ROOT).replace("a", "4");
     }
 
     public static boolean affixes(String s) {
         Objects.requireNonNull(s, "s");
-        // Text.tl:21
+        // Text.tl:17
         return s.startsWith("ab") && s.endsWith("yz") && s.contains("m");
     }
 
@@ -64,18 +57,18 @@ public final class Text {
     }
 
     private static String joinedImpl(List<String> parts) {
-        // Text.tl:25
+        // Text.tl:21
         return String.join("-", parts);
     }
 
     public static String escapes() {
-        // Text.tl:29
+        // Text.tl:25
         return ESCAPES;
     }
 
     public static Optional<Long> parseBig(String s) {
         Objects.requireNonNull(s, "s");
-        // Text.tl:33
+        // Text.tl:29
         return Numbers.parseLong(s);
     }
 }

@@ -1,21 +1,28 @@
 package total.runtime;
 
 import java.util.AbstractList;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.RandomAccess;
+import java.util.stream.Collector;
+import java.util.stream.Collectors;
 
 /**
  * The list class Total builds. Follows the {@link List} contract for {@code equals} and {@code hashCode}; every
  * mutating method throws {@link UnsupportedOperationException}. Elements are never {@code null}.
+ *
+ * <p>{@link Boundary} recognizes this class and does not copy it again, which is why Total does not use
+ * {@link java.util.Collections#unmodifiableList}: a view like that may be backed by a list its creator still
+ * changes.
  */
 final class ImmutableList<E> extends AbstractList<E> implements RandomAccess {
-    private static final ImmutableList<?> EMPTY = new ImmutableList<>(new Object[0]);
+    private static final ImmutableList<?> EMPTY = new ImmutableList<>(new ArrayList<>());
 
-    private final Object[] elements;
+    /** Never shared: every factory copies into a fresh list. */
+    private final ArrayList<E> elements;
 
-    /** Takes ownership of {@code elements}, which must contain no {@code null} and must not be modified later. */
-    private ImmutableList(Object[] elements) {
+    private ImmutableList(ArrayList<E> elements) {
         this.elements = elements;
     }
 
@@ -24,33 +31,33 @@ final class ImmutableList<E> extends AbstractList<E> implements RandomAccess {
         return (ImmutableList<E>) EMPTY;
     }
 
-    /** Wraps an array the caller built and will not touch again. */
-    static <E> ImmutableList<E> wrap(Object[] elements) {
-        return elements.length == 0 ? empty() : new ImmutableList<>(elements);
-    }
-
-    static <E> ImmutableList<E> copyOf(Collection<? extends E> elements) {
-        if (elements instanceof ImmutableList<? extends E> list) {
+    /** A copy of {@code source}, which must contain no {@code null}; an {@code ImmutableList} is returned as is. */
+    static <E> ImmutableList<E> copyOf(Collection<? extends E> source) {
+        if (source instanceof ImmutableList<? extends E> list) {
             @SuppressWarnings("unchecked")
             ImmutableList<E> same = (ImmutableList<E>) list;
             return same;
         }
-        return wrap(elements.toArray());
+        return source.isEmpty() ? empty() : new ImmutableList<>(new ArrayList<>(source));
+    }
+
+    /** Collects a stream of non-null elements, in encounter order. */
+    static <E> Collector<E, ?, List<E>> collector() {
+        return Collectors.collectingAndThen(Collectors.toCollection(ArrayList::new), ImmutableList::copyOf);
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public E get(int index) {
-        return (E) elements[index];
+        return elements.get(index);
     }
 
     @Override
     public int size() {
-        return elements.length;
+        return elements.size();
     }
 
     @Override
     public Object[] toArray() {
-        return elements.clone();
+        return elements.toArray();
     }
 }
